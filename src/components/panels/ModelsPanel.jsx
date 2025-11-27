@@ -1,6 +1,6 @@
 import React from 'react';
-import PricePredictionChart from '../charts/PricePredictionChart';
 import ModelComparisonChart from '../charts/ModelComparisonChart';
+import PricePredictionChart from '../charts/PricePredictionChart';
 
 // Technical indicator calculations based on your CSV data
 const calculateTechnicalIndicators = (data) => {
@@ -259,6 +259,10 @@ const ModelsPanel = ({ dataBySymbol }) => {
             <option value="BNB">Binance (BNB)</option>
             <option value="XRP">Ripple (XRP)</option>
             <option value="SOL">Solana (SOL)</option>
+            <option value="DOGE">Dogecoin (DOGE)</option>
+            <option value="HYPE">Hyperliquid (HYPE)</option>
+            <option value="LINK">Chainlink (LINK)</option>
+            <option value="TRON">Tron (TRON)</option>
             {/* Add other symbols when available */}
           </select>
         </div>

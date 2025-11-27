@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
+import { useEffect, useRef } from 'react';
 
 const colors = {
   BTC: '#F7931A',
@@ -7,6 +7,10 @@ const colors = {
   BNB: '#F3BA2F',
   SOL: '#00FFA3',
   XRP: '#23292F',
+  DOGE: '#C2A633',
+  HYPE: '#FF42A1',
+  LINK: '#2A5ADA',
+  TRON: '#FF001A'
 };
 
 const ReturnsDistributionChart = ({ dataBySymbol }) => {

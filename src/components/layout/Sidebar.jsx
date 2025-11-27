@@ -1,4 +1,3 @@
-import React from 'react';
 
 const tabs = [
   { id: 'overview', label: 'Overview' },
@@ -13,7 +12,7 @@ const Sidebar = ({ activeTab, onTabChange }) => {
     <aside className="sidebar">
       <h1>Crypto Analytics</h1>
       <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '1rem' }}>
-        BTC · ETH · BNB · SOL · XRP
+        BTC · ETH · BNB · SOL · XRP . DOGE . HYPE . LINK . TRON
       </p>
       <nav>
         {tabs.map((tab) => (

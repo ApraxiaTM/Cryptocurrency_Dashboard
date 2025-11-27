@@ -1,6 +1,5 @@
-import React from 'react';
-import PriceTimeSeriesChart from '../charts/PriceTimeSeriesChart.jsx';
 import CorrelationHeatmap from '../charts/CorrelationHeatmap.jsx';
+import PriceTimeSeriesChart from '../charts/PriceTimeSeriesChart.jsx';
 
 const OverviewPanel = ({ dataBySymbol, correlation }) => {
   return (
@@ -10,7 +9,7 @@ const OverviewPanel = ({ dataBySymbol, correlation }) => {
           <div>
             <div className="card-title">Price Evolution (Combined)</div>
             <div className="card-subtitle">
-              Close prices of BTC, ETH, BNB, SOL, XRP over time
+              Close prices of Coins over time
             </div>
           </div>
         </div>
@@ -38,8 +37,8 @@ const OverviewPanel = ({ dataBySymbol, correlation }) => {
             This dashboard mirrors the Jupyter analysis:
           </p>
           <ul style={{ fontSize: '0.9rem', color: 'var(--muted)', paddingLeft: '1.2rem' }}>
-            <li>Combined time series visualization for all 5 coins</li>
-            <li>Correlation structure between BTC, ETH, BNB, SOL, XRP</li>
+            <li>Combined time series visualization for all coins</li>
+            <li>Correlation structure between Coins</li>
             <li>Panels for EDA, technical indicators, models and forecasts</li>
             <li>Fully responsive layout built with React + D3</li>
           </ul>

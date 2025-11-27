@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import ForecastChart from '../charts/ForecastChart.jsx';
 import PredictionSummaryTable from '../charts/PredictionSummaryTable.jsx';
 
@@ -11,7 +11,7 @@ const mockForecasts = {
     })),
     predicted: Array.from({ length: 30 }, (_, i) => ({
       day: i + 1,
-      price: 102000 + i * 100 + Math.random() * 1000,
+      price: 102000 - i * 100 + Math.random() * 1000,
     })),
   },
   ETH: {
@@ -21,7 +21,7 @@ const mockForecasts = {
     })),
     predicted: Array.from({ length: 30 }, (_, i) => ({
       day: i + 1,
-      price: 3450 + i * 5 + Math.random() * 50,
+      price: 3450 - i * 5 + Math.random() * 50,
     })),
   },
   BNB: {
@@ -52,6 +52,46 @@ const mockForecasts = {
     predicted: Array.from({ length: 30 }, (_, i) => ({
       day: i + 1,
       price: 2.45 + i * 0.01 + Math.random() * 0.05,
+    })),
+  },
+  DOGE: {
+    historical: Array.from({ length: 60 }, (_, i) => ({
+      day: -60 + i,
+      price: 0.12 + Math.random() * 0.02 - 0.01,
+    })),
+    predicted: Array.from({ length: 30 }, (_, i) => ({
+      day: i + 1,
+      price: 0.125 + i * 0.001 - Math.random() * 0.005,
+    })),
+  },
+  HYPE: {
+    historical: Array.from({ length: 60 }, (_, i) => ({
+      day: -60 + i,
+      price: 0.85 + Math.random() * 0.1 - 0.05,
+    })),
+    predicted: Array.from({ length: 30 }, (_, i) => ({
+      day: i + 1,
+      price: 0.88 + i * 0.005 + Math.random() * 0.02,
+    })),
+  },
+  LINK: {
+    historical: Array.from({ length: 60 }, (_, i) => ({
+      day: -60 + i,
+      price: 18 + Math.random() * 2 - 1,
+    })),
+    predicted: Array.from({ length: 30 }, (_, i) => ({
+      day: i + 1,
+      price: 18.5 + i * 0.1 - Math.random() * 0.5,
+    })),
+  },
+  TRON: {
+    historical: Array.from({ length: 60 }, (_, i) => ({
+      day: -60 + i,
+      price: 0.08 + Math.random() * 0.01 - 0.005,
+    })),
+    predicted: Array.from({ length: 30 }, (_, i) => ({
+      day: i + 1,
+      price: 0.082 + i * 0.0005 - Math.random() * 0.002,
     })),
   },
 };
