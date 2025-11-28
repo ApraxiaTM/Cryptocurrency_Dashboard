@@ -196,7 +196,7 @@ const calculateModelMetrics = (dataWithPredictions) => {
   }
 };
 
-const ModelsPanel = ({ dataBySymbol }) => {
+const ModelsPanel = ({ dataBySymbol, allCryptoData }) => {
   const [selectedSymbol, setSelectedSymbol] = React.useState('BTC');
   
   // Get current symbol data
@@ -272,12 +272,21 @@ const ModelsPanel = ({ dataBySymbol }) => {
         <div className="card">
           <div className="card-header">
             <div className="card-title">Price Prediction vs Actual</div>
-            <div className="card-subtitle">Last 60 days with ML predictions</div>
+            <div className="card-subtitle">
+              {selectedSymbol === 'BTC' 
+                ? 'Last 60 days with ML predictions' 
+                : 'Last 60 days with ML predictions (vs BTC)'
+              }
+            </div>
           </div>
-          <PricePredictionChart 
-            actualData={recentData}
-            predictedData={predictionData}
-          />
+          <div style={{ width: '100%', overflow: 'auto' }}>
+            <PricePredictionChart 
+              actualData={recentData}
+              predictedData={predictionData}
+              btcData={allCryptoData?.BTC}
+              currentSymbol={selectedSymbol}
+            />
+          </div>
         </div>
 
         <div className="card">
@@ -407,7 +416,7 @@ const ModelsPanel = ({ dataBySymbol }) => {
         </div>
         <div style={{ fontSize: '0.9rem', color: 'var(--muted)', lineHeight: 1.6, padding: '1rem' }}>
           <p>
-            <strong style={{ color: 'var(--text)' }}>Current Analysis:</strong> Using {currentData.length} data points from your Bitcoin historical data with calculated technical indicators (RSI, Moving Averages, Volatility).
+            <strong style={{ color: 'var(--text)' }}>Current Analysis:</strong> Using {currentData.length} data points from your {selectedSymbol} historical data with calculated technical indicators (RSI, Moving Averages, Volatility).
           </p>
           <p>
             <strong style={{ color: 'var(--text)' }}>Prediction Method:</strong> Rule-based predictions using technical indicators. 

@@ -33,7 +33,7 @@ const Dashboard = () => {
       case 'technical':
         return <TechnicalPanel dataBySymbol={dataBySymbol} />;
       case 'models':
-        return <ModelsPanel dataBySymbol={dataBySymbol} />;
+        return <ModelsPanel dataBySymbol={dataBySymbol} allCryptoData={dataBySymbol} />;
       case 'forecast':
         return <ForecastPanel dataBySymbol={dataBySymbol} />;
       default:
