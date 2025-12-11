@@ -1,26 +1,42 @@
+import React, { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
-import { useEffect, useRef } from 'react';
 
+// Local color palette (match your other charts as closely as possible)
 const colors = {
-  BTC: '#F7931A',
-  ETH: '#627EEA',
-  BNB: '#F3BA2F',
-  SOL: '#00FFA3',
-  XRP: '#23292F',
-  DOGE: '#C2A633',
-  HYPE: '#FF42A1',
-  LINK: '#2A5ADA',
-  TRON: '#FF001A'
+  BTC: '#f59e0b',
+  ETH: '#3b82f6',
+  BNB: '#22c55e',
+  SOL: '#10b981',
+  XRP: '#e5e7eb',
+  DOGE: '#f97316',
+  HYPE: '#ec4899',
+  LINK: '#6366f1',
+  TRON: '#ef4444',
 };
 
 const PriceTimeSeriesChart = ({ dataBySymbol }) => {
-  const ref = useRef(null);
+  const chartRef = useRef(null);
 
   useEffect(() => {
-    if (!dataBySymbol) return;
-    const container = ref.current;
-    const width = container.clientWidth;
-    const height = container.clientHeight;
+    const container = chartRef.current;
+    if (!container || !dataBySymbol) return;
+
+    // Remove old svg on re-render
+    d3.select(container).selectAll('*').remove();
+
+    // ---- FILTER OUT BTC ONLY IN THIS COMBINED VIEW ----
+    const entries = Object.entries(dataBySymbol || {}).filter(
+      ([symbol]) => symbol !== 'BTC'
+    );
+
+    if (entries.length === 0) return;
+
+    const allData = entries.flatMap(([, series]) => series);
+    if (!allData.length) return;
+
+    const width = container.clientWidth || 900;
+    const height = container.clientHeight || 360;
+    const margin = { top: 24, right: 80, bottom: 40, left: 70 };
 
     const svg = d3
       .select(container)
@@ -28,57 +44,89 @@ const PriceTimeSeriesChart = ({ dataBySymbol }) => {
       .attr('width', width)
       .attr('height', height);
 
-    const allData = Object.values(dataBySymbol).flat();
+    // Scales
     const x = d3
       .scaleTime()
-      .domain(d3.extent(allData, d => d.timestamp))
-      .range([40, width - 20]);
+      .domain(d3.extent(allData, (d) => d.timestamp))
+      .range([margin.left, width - margin.right]);
 
     const y = d3
       .scaleLinear()
       .domain([
-        d3.min(allData, d => d.close) * 0.9,
-        d3.max(allData, d => d.close) * 1.1,
+        d3.min(allData, (d) => d.close),
+        d3.max(allData, (d) => d.close),
       ])
       .nice()
-      .range([height - 30, 20]);
+      .range([height - margin.bottom, margin.top]);
 
-    const xAxis = d3.axisBottom(x).ticks(5);
-    const yAxis = d3.axisLeft(y).ticks(5);
-
-    svg
-      .append('g')
-      .attr('transform', `translate(0,${height - 30})`)
-      .attr('class', 'axis')
-      .call(xAxis);
+    // Axes
+    const xAxis = d3.axisBottom(x).ticks(6);
+    const yAxis = d3.axisLeft(y).ticks(6);
 
     svg
       .append('g')
-      .attr('transform', `translate(40,0)`)
-      .attr('class', 'axis')
-      .call(yAxis);
+      .attr('transform', `translate(0, ${height - margin.bottom})`)
+      .call(xAxis)
+      .selectAll('text')
+      .style('fill', '#9ca3af')
+      .style('font-size', 10);
 
+    svg
+      .append('g')
+      .attr('transform', `translate(${margin.left}, 0)`)
+      .call(yAxis)
+      .selectAll('text')
+      .style('fill', '#9ca3af')
+      .style('font-size', 10);
+
+    // Axis labels
+    svg
+      .append('text')
+      .attr('x', width / 2)
+      .attr('y', height - 8)
+      .attr('text-anchor', 'middle')
+      .attr('fill', '#9ca3af')
+      .attr('font-size', 11)
+      .text('Date');
+
+    svg
+      .append('text')
+      .attr('transform', 'rotate(-90)')
+      .attr('x', -(height / 2))
+      .attr('y', 20)
+      .attr('text-anchor', 'middle')
+      .attr('fill', '#9ca3af')
+      .attr('font-size', 11)
+      .text('Close Price (USD)');
+
+    // Line generator
     const line = d3
       .line()
-      .x(d => x(d.timestamp))
-      .y(d => y(d.close))
+      .x((d) => x(d.timestamp))
+      .y((d) => y(d.close))
       .curve(d3.curveMonotoneX);
 
-    Object.entries(dataBySymbol).forEach(([symbol, series]) => {
+    // Draw one line per symbol (excluding BTC)
+    entries.forEach(([symbol, series]) => {
+      if (!series || !series.length) return;
+
       svg
         .append('path')
         .datum(series)
         .attr('fill', 'none')
-        .attr('stroke', colors[symbol] || '#fff')
+        .attr('stroke', colors[symbol] || '#ffffff')
         .attr('stroke-width', 1.8)
         .attr('d', line);
 
+      // Label at last point
       const last = series[series.length - 1];
+      if (!last) return;
+
       svg
         .append('text')
         .attr('x', x(last.timestamp) + 4)
         .attr('y', y(last.close))
-        .attr('fill', colors[symbol] || '#fff')
+        .attr('fill', colors[symbol] || '#ffffff')
         .attr('font-size', 10)
         .attr('alignment-baseline', 'middle')
         .text(symbol);
@@ -89,7 +137,7 @@ const PriceTimeSeriesChart = ({ dataBySymbol }) => {
     };
   }, [dataBySymbol]);
 
-  return <div className="chart-container" ref={ref} />;
+  return <div className="chart-container" ref={chartRef} />;
 };
 
 export default PriceTimeSeriesChart;

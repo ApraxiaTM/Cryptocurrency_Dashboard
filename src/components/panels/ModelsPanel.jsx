@@ -98,38 +98,49 @@ const calculateTechnicalIndicators = (data) => {
   });
 };
 
-// Mock prediction based on technical indicators (replace with actual ML model)
+// Deterministic rule-based predictions (no randomness)
 const generatePredictions = (dataWithTechnicals) => {
   return dataWithTechnicals.map((item, index) => {
+    // warm-up period
     if (index < 30) return { ...item, predicted: null };
-    
+
     try {
       const { technicals } = item;
       const currentPrice = parseFloat(item.close);
-      
-      // Ensure we have valid technical data
-      if (!technicals || typeof technicals.rsi !== 'number' || isNaN(technicals.rsi)) {
+
+      if (
+        !technicals ||
+        typeof technicals.rsi !== 'number' ||
+        isNaN(technicals.rsi) ||
+        isNaN(currentPrice)
+      ) {
         return { ...item, predicted: null };
       }
-      
-      // Simple rule-based prediction (replace with actual model inference)
+
       let prediction = currentPrice;
-      
+
+      // RSI + daily-return rules
       if (technicals.rsi < 30 && technicals.dailyReturn < -0.02) {
-        // Oversold condition - predict bounce
-        prediction = currentPrice * (1 + Math.random() * 0.05);
+        // oversold → small rebound
+        prediction = currentPrice * 1.03;
       } else if (technicals.rsi > 70 && technicals.dailyReturn > 0.02) {
-        // Overbought condition - predict pullback
-        prediction = currentPrice * (1 - Math.random() * 0.03);
+        // overbought → small pullback
+        prediction = currentPrice * 0.97;
       } else {
-        // Random walk with trend bias
-        const trend = technicals.sma7 > technicals.sma30 ? 0.01 : -0.01;
-        prediction = currentPrice * (1 + (Math.random() * 0.02 + trend));
+        // trend-following on SMA(7) vs SMA(30)
+        const isUpTrend =
+          typeof technicals.sma7 === 'number' &&
+          typeof technicals.sma30 === 'number' &&
+          technicals.sma7 > technicals.sma30;
+
+        const drift = isUpTrend ? 0.004 : -0.004; // ±0.4%
+        prediction = currentPrice * (1 + drift);
       }
-      
+
       return {
         ...item,
-        predicted: Math.max(prediction, currentPrice * 0.9) // Prevent extreme predictions
+        // keep predictions reasonable
+        predicted: Math.max(prediction, currentPrice * 0.9),
       };
     } catch (error) {
       console.warn('Error generating prediction:', error);
@@ -138,63 +149,138 @@ const generatePredictions = (dataWithTechnicals) => {
   });
 };
 
-// Calculate model performance metrics
+// helper to compute accuracy / precision / recall / f1
+const computeClassificationMetrics = (tp, fp, fn, tn) => {
+  const total = tp + fp + fn + tn;
+  if (total === 0) {
+    return { accuracy: 0, precision: 0, recall: 0, f1: 0 };
+  }
+
+  const accuracy = (tp + tn) / total;
+  const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
+  const recall = tp + fn === 0 ? 0 : tp / (tp + fn);
+  const f1 =
+    precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+
+  return { accuracy, precision, recall, f1 };
+};
+
+// Calculate model performance metrics from real predictions
 const calculateModelMetrics = (dataWithPredictions) => {
-  const predictions = dataWithPredictions.filter(d => d.predicted != null && !isNaN(d.predicted));
-  
-  if (predictions.length === 0) return [];
-  
+  const predictions = dataWithPredictions.filter(
+    (d) => d.predicted != null && !isNaN(d.predicted)
+  );
+  if (predictions.length < 2) return [];
+
   try {
-    // Calculate direction accuracy
-    const correctDirection = predictions.filter((d, i) => {
-      if (i === 0) return false;
-      const currentPrice = parseFloat(d.close);
-      const prevPrice = parseFloat(predictions[i-1].close);
-      const currentPred = d.predicted;
-      const prevPred = predictions[i-1].predicted;
-      
-      if (isNaN(currentPrice) || isNaN(prevPrice) || isNaN(currentPred) || isNaN(prevPred)) {
-        return false;
+    // 1) Price direction: did we get up/down correctly?
+    let tpDir = 0,
+      fpDir = 0,
+      tnDir = 0,
+      fnDir = 0;
+
+    for (let i = 1; i < predictions.length; i++) {
+      const curr = predictions[i];
+      const prev = predictions[i - 1];
+
+      const currentPrice = parseFloat(curr.close);
+      const prevPrice = parseFloat(prev.close);
+      const currentPred = curr.predicted;
+      const prevPred = prev.predicted;
+
+      if (
+        [currentPrice, prevPrice, currentPred, prevPred].some(
+          (v) => v == null || isNaN(v)
+        )
+      ) {
+        continue;
       }
-      
-      const actualDirection = currentPrice > prevPrice;
-      const predictedDirection = currentPred > prevPred;
-      return actualDirection === predictedDirection;
-    }).length;
-    
-    const directionAccuracy = correctDirection / Math.max(1, predictions.length - 1);
-    
-    // Calculate price accuracy (within 2%)
-    const priceAccuracy = predictions.filter(d => {
+
+      const actualUp = currentPrice > prevPrice;
+      const predictedUp = currentPred > prevPred;
+
+      if (predictedUp && actualUp) tpDir++;
+      else if (predictedUp && !actualUp) fpDir++;
+      else if (!predictedUp && !actualUp) tnDir++;
+      else if (!predictedUp && actualUp) fnDir++;
+    }
+
+    const dir = computeClassificationMetrics(tpDir, fpDir, fnDir, tnDir);
+
+    // 2) Price level: within 2% of actual
+    let within2 = 0;
+    let totalPriceCases = 0;
+    predictions.forEach((d) => {
       const actual = parseFloat(d.close);
       const predicted = d.predicted;
-      if (isNaN(actual) || isNaN(predicted) || actual === 0) return false;
-      
+      if (isNaN(actual) || isNaN(predicted) || actual === 0) return;
       const error = Math.abs(predicted - actual) / actual;
-      return error <= 0.02;
-    }).length / Math.max(1, predictions.length);
-    
+      totalPriceCases++;
+      if (error <= 0.02) within2++;
+    });
+
+    const priceAccuracy =
+      totalPriceCases === 0 ? 0 : within2 / totalPriceCases;
+
+    // For this simple “within 2%” metric we treat accuracy = precision = recall = f1
+    const priceMetrics = {
+      accuracy: priceAccuracy,
+      precision: priceAccuracy,
+      recall: priceAccuracy,
+      f1: priceAccuracy,
+    };
+
+    // 3) Technical analysis signal: SMA(7) > SMA(30) vs actual move
+    let tpTa = 0,
+      fpTa = 0,
+      tnTa = 0,
+      fnTa = 0;
+
+    for (let i = 1; i < dataWithPredictions.length; i++) {
+      const curr = dataWithPredictions[i];
+      const prev = dataWithPredictions[i - 1];
+
+      const tech = curr.technicals;
+      if (!tech || tech.sma7 == null || tech.sma30 == null) continue;
+
+      const currentPrice = parseFloat(curr.close);
+      const prevPrice = parseFloat(prev.close);
+      if (isNaN(currentPrice) || isNaN(prevPrice)) continue;
+
+      const bullishSignal = tech.sma7 > tech.sma30;
+      const actualUp = currentPrice > prevPrice;
+
+      if (bullishSignal && actualUp) tpTa++;
+      else if (bullishSignal && !actualUp) fpTa++;
+      else if (!bullishSignal && !actualUp) tnTa++;
+      else if (!bullishSignal && actualUp) fnTa++;
+    }
+
+    const tech = computeClassificationMetrics(tpTa, fpTa, fnTa, tnTa);
+
+    // pack everything in the structure expected by ModelComparisonChart
     return [
-      { model: 'Price Direction', metric: 'accuracy', value: directionAccuracy },
-      { model: 'Price Direction', metric: 'precision', value: directionAccuracy * 0.95 },
-      { model: 'Price Direction', metric: 'recall', value: directionAccuracy * 0.92 },
-      { model: 'Price Direction', metric: 'f1', value: directionAccuracy * 0.93 },
-      
-      { model: 'Price Prediction', metric: 'accuracy', value: priceAccuracy },
-      { model: 'Price Prediction', metric: 'precision', value: priceAccuracy * 0.88 },
-      { model: 'Price Prediction', metric: 'recall', value: priceAccuracy * 0.85 },
-      { model: 'Price Prediction', metric: 'f1', value: priceAccuracy * 0.86 },
-      
-      { model: 'Technical Analysis', metric: 'accuracy', value: 0.58 },
-      { model: 'Technical Analysis', metric: 'precision', value: 0.55 },
-      { model: 'Technical Analysis', metric: 'recall', value: 0.60 },
-      { model: 'Technical Analysis', metric: 'f1', value: 0.57 },
+      { model: 'Price Direction', metric: 'accuracy', value: dir.accuracy },
+      { model: 'Price Direction', metric: 'precision', value: dir.precision },
+      { model: 'Price Direction', metric: 'recall', value: dir.recall },
+      { model: 'Price Direction', metric: 'f1', value: dir.f1 },
+
+      { model: 'Price Prediction', metric: 'accuracy', value: priceMetrics.accuracy },
+      { model: 'Price Prediction', metric: 'precision', value: priceMetrics.precision },
+      { model: 'Price Prediction', metric: 'recall', value: priceMetrics.recall },
+      { model: 'Price Prediction', metric: 'f1', value: priceMetrics.f1 },
+
+      { model: 'Technical Analysis', metric: 'accuracy', value: tech.accuracy },
+      { model: 'Technical Analysis', metric: 'precision', value: tech.precision },
+      { model: 'Technical Analysis', metric: 'recall', value: tech.recall },
+      { model: 'Technical Analysis', metric: 'f1', value: tech.f1 },
     ];
   } catch (error) {
     console.warn('Error calculating model metrics:', error);
     return [];
   }
 };
+
 
 const ModelsPanel = ({ dataBySymbol, allCryptoData }) => {
   const [selectedSymbol, setSelectedSymbol] = React.useState('BTC');
@@ -231,6 +317,19 @@ const ModelsPanel = ({ dataBySymbol, allCryptoData }) => {
     const latest = dataWithTechnicals[dataWithTechnicals.length - 1];
     return latest?.technicals || null;
   }, [dataWithTechnicals]);
+
+    // All-time high close price for the selected symbol
+  const allTimeHigh = React.useMemo(() => {
+    if (!currentData || currentData.length === 0) return null;
+    let max = null;
+    currentData.forEach((d) => {
+      const c = parseFloat(d.close);
+      if (!isNaN(c)) {
+        if (max === null || c > max) max = c;
+      }
+    });
+    return max;
+  }, [currentData]);
 
   return (
     <div className="main-content">
@@ -355,6 +454,13 @@ const ModelsPanel = ({ dataBySymbol, allCryptoData }) => {
                   </div>
                   <div className="metric-label">Data Points</div>
                 </div>
+                <div className="metric-card">
+                  <div className="metric-value">
+                    {allTimeHigh != null ? `$${allTimeHigh.toFixed(2)}` : 'N/A'}
+                  </div>
+                  <div className="metric-label">All-Time High (Close)</div>
+                </div>
+
               </div>
             ) : (
               <div style={{ 
@@ -449,7 +555,7 @@ const ModelsPanel = ({ dataBySymbol, allCryptoData }) => {
               <li>RSI Range: 0-100 (Oversold: &lt;30, Overbought: &gt;70)</li>
               <li>Moving Averages: 7-day and 30-day simple moving averages</li>
               <li>Volatility: Standard deviation of last 20 closing prices</li>
-              <li>Predictions: Rule-based with random walk component</li>
+              <li>Predictions: Rule-based RSI + trend strategy (no randomness)</li>
             </ul>
           </div>
         </div>

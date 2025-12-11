@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import IndicatorChart from '../charts/IndicatorChart.jsx';
 import MacdChart from '../charts/MacdChart.jsx';
+import RsiChart from '../charts/RsiChart.jsx';
 
 const TechnicalPanel = ({ dataBySymbol }) => {
   const [selectedCrypto, setSelectedCrypto] = useState('BTC');
@@ -57,6 +58,17 @@ const TechnicalPanel = ({ dataBySymbol }) => {
           symbol={selectedCrypto}
         />
       </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div className="card-title">RSI (14-Day Relative Strength Index)</div>
+        </div>
+        <RsiChart
+          data={dataBySymbol[selectedCrypto]}
+          symbol={selectedCrypto}
+        />
+      </div>
+
     </div>
   );
 };

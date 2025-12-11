@@ -1,119 +1,108 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import ForecastChart from '../charts/ForecastChart.jsx';
 import PredictionSummaryTable from '../charts/PredictionSummaryTable.jsx';
 
-// Mock forecast data (replace with actual predictions from Python)
-const mockForecasts = {
-  BTC: {
-    historical: Array.from({ length: 60 }, (_, i) => ({
-      day: -60 + i,
-      price: 100000 + Math.random() * 5000 - 2500,
-    })),
-    predicted: Array.from({ length: 30 }, (_, i) => ({
-      day: i + 1,
-      price: 102000 - i * 100 + Math.random() * 1000,
-    })),
-  },
-  ETH: {
-    historical: Array.from({ length: 60 }, (_, i) => ({
-      day: -60 + i,
-      price: 3400 + Math.random() * 200 - 100,
-    })),
-    predicted: Array.from({ length: 30 }, (_, i) => ({
-      day: i + 1,
-      price: 3450 - i * 5 + Math.random() * 50,
-    })),
-  },
-  BNB: {
-    historical: Array.from({ length: 60 }, (_, i) => ({
-      day: -60 + i,
-      price: 950 + Math.random() * 50 - 25,
-    })),
-    predicted: Array.from({ length: 30 }, (_, i) => ({
-      day: i + 1,
-      price: 960 + i * 2 + Math.random() * 20,
-    })),
-  },
-  SOL: {
-    historical: Array.from({ length: 60 }, (_, i) => ({
-      day: -60 + i,
-      price: 155 + Math.random() * 10 - 5,
-    })),
-    predicted: Array.from({ length: 30 }, (_, i) => ({
-      day: i + 1,
-      price: 158 + i * 0.5 + Math.random() * 5,
-    })),
-  },
-  XRP: {
-    historical: Array.from({ length: 60 }, (_, i) => ({
-      day: -60 + i,
-      price: 2.4 + Math.random() * 0.2 - 0.1,
-    })),
-    predicted: Array.from({ length: 30 }, (_, i) => ({
-      day: i + 1,
-      price: 2.45 + i * 0.01 + Math.random() * 0.05,
-    })),
-  },
-  DOGE: {
-    historical: Array.from({ length: 60 }, (_, i) => ({
-      day: -60 + i,
-      price: 0.12 + Math.random() * 0.02 - 0.01,
-    })),
-    predicted: Array.from({ length: 30 }, (_, i) => ({
-      day: i + 1,
-      price: 0.125 + i * 0.001 - Math.random() * 0.005,
-    })),
-  },
-  HYPE: {
-    historical: Array.from({ length: 60 }, (_, i) => ({
-      day: -60 + i,
-      price: 0.85 + Math.random() * 0.1 - 0.05,
-    })),
-    predicted: Array.from({ length: 30 }, (_, i) => ({
-      day: i + 1,
-      price: 0.88 + i * 0.005 + Math.random() * 0.02,
-    })),
-  },
-  LINK: {
-    historical: Array.from({ length: 60 }, (_, i) => ({
-      day: -60 + i,
-      price: 18 + Math.random() * 2 - 1,
-    })),
-    predicted: Array.from({ length: 30 }, (_, i) => ({
-      day: i + 1,
-      price: 18.5 + i * 0.1 - Math.random() * 0.5,
-    })),
-  },
-  TRON: {
-    historical: Array.from({ length: 60 }, (_, i) => ({
-      day: -60 + i,
-      price: 0.08 + Math.random() * 0.01 - 0.005,
-    })),
-    predicted: Array.from({ length: 30 }, (_, i) => ({
-      day: i + 1,
-      price: 0.082 + i * 0.0005 - Math.random() * 0.002,
-    })),
-  },
+// Build simple 30-day forecasts from historical close prices
+const buildForecastsFromData = (dataBySymbol) => {
+  if (!dataBySymbol) return {};
+
+  const forecasts = {};
+  const historyWindow = 60; // days shown on the left
+  const horizon = 30;       // forecast horizon
+
+  Object.entries(dataBySymbol).forEach(([symbol, series]) => {
+    if (!Array.isArray(series) || series.length < 2) return;
+
+    const closes = series
+      .map((d) => Number(d.close))
+      .filter((v) => !isNaN(v));
+
+    if (closes.length < 2) return;
+
+    // Historical: last `historyWindow` closes, end at day 0 ("today")
+    const recentCloses = closes.slice(-historyWindow);
+    const historical = recentCloses.map((price, idx) => ({
+      day: idx - (recentCloses.length - 1), // e.g. -59 … 0
+      price,
+    }));
+
+    // Average daily return over full history
+    const returns = [];
+    for (let i = 1; i < closes.length; i++) {
+      const prev = closes[i - 1];
+      const curr = closes[i];
+      if (!isNaN(prev) && prev !== 0 && !isNaN(curr)) {
+        returns.push((curr - prev) / prev);
+      }
+    }
+    const avgReturn =
+      returns.length > 0
+        ? returns.reduce((sum, r) => sum + r, 0) / returns.length
+        : 0;
+
+    // Simple geometric drift model (no randomness)
+    let lastPrice = closes[closes.length - 1];
+    const predicted = [];
+    for (let step = 1; step <= horizon; step++) {
+      lastPrice = lastPrice * (1 + avgReturn);
+      predicted.push({ day: step, price: lastPrice });
+    }
+
+    forecasts[symbol] = { historical, predicted };
+  });
+
+  return forecasts;
 };
 
 const ForecastPanel = ({ dataBySymbol }) => {
   const [selectedCrypto, setSelectedCrypto] = useState('BTC');
 
-  const symbols = dataBySymbol ? Object.keys(dataBySymbol) : [];
+  const forecasts = useMemo(
+    () => buildForecastsFromData(dataBySymbol),
+    [dataBySymbol]
+  );
+
+  const symbols = Object.keys(forecasts);
+  const activeSymbol = symbols.includes(selectedCrypto)
+    ? selectedCrypto
+    : symbols[0] || null;
+
+  if (!dataBySymbol || !activeSymbol) {
+    return (
+      <div className="main-content">
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <div className="card-title">30-Day Price Forecast</div>
+              <div className="card-subtitle">
+                Predictions based on historical patterns (simple drift model, no random
+                numbers)
+              </div>
+            </div>
+          </div>
+          <div className="card-body">
+            No data available for forecasting.
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="main-content">
+      {/* Header card with dropdown on the right – old UI style */}
       <div className="card">
         <div className="card-header">
           <div>
             <div className="card-title">30-Day Price Forecast</div>
             <div className="card-subtitle">
-              Predictions based on XGBoost model and historical patterns
+              Predictions based on historical patterns (simple drift model, no random
+              numbers)
             </div>
           </div>
           <select
-            value={selectedCrypto}
-            onChange={e => setSelectedCrypto(e.target.value)}
+            value={activeSymbol}
+            onChange={(e) => setSelectedCrypto(e.target.value)}
             style={{
               background: 'var(--bg)',
               color: 'var(--text)',
@@ -123,7 +112,7 @@ const ForecastPanel = ({ dataBySymbol }) => {
               fontSize: '0.9rem',
             }}
           >
-            {symbols.map(s => (
+            {symbols.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -135,47 +124,49 @@ const ForecastPanel = ({ dataBySymbol }) => {
       <div className="card">
         <div className="card-header">
           <div className="card-title">
-            {selectedCrypto} - Historical vs Predicted Prices
+            {activeSymbol} - Historical vs Predicted Prices
           </div>
         </div>
-        <ForecastChart
-          forecast={mockForecasts[selectedCrypto]}
-          symbol={selectedCrypto}
-        />
+        <ForecastChart forecast={forecasts[activeSymbol]} symbol={activeSymbol} />
       </div>
 
       <div className="card">
         <div className="card-header">
           <div className="card-title">Prediction Summary (All Cryptocurrencies)</div>
         </div>
-        <PredictionSummaryTable
-          forecasts={mockForecasts}
-          dataBySymbol={dataBySymbol}
-        />
+        <PredictionSummaryTable forecasts={forecasts} dataBySymbol={dataBySymbol} />
       </div>
 
       <div className="card">
         <div className="card-header">
           <div className="card-title">Forecast Insights</div>
         </div>
-        <div style={{ fontSize: '0.9rem', color: 'var(--muted)', lineHeight: 1.6 }}>
+        <div
+          style={{
+            fontSize: '0.9rem',
+            color: 'var(--muted)',
+            lineHeight: 1.6,
+          }}
+        >
           <p>
-            <strong style={{ color: 'var(--text)' }}>Methodology:</strong> Predictions
-            are generated using XGBoost trained on historical price, volume, and technical
-            indicators (SMA, EMA, MACD, RSI).
+            The forecast uses a simple time-series style model: it estimates the average
+            daily return of each cryptocurrency and projects the next 30 days using this
+            drift. This is intentionally lightweight and runs fully in the browser.
           </p>
           <p>
-            <strong style={{ color: 'var(--text)' }}>Confidence:</strong> Short-term
-            predictions (1-7 days) are more reliable. Longer-term forecasts have higher
-            uncertainty.
+            <strong style={{ color: 'var(--text)' }}>Interpretation:</strong> The
+            predicted curve shows a smoothed continuation of recent price behavior rather
+            than aggressive trend changes. If recent returns are slightly positive, the
+            model will drift upward; if negative, it will drift downward.
           </p>
           <p>
-            <strong style={{ color: 'var(--text)' }}>Limitations:</strong> Models cannot
-            predict black swan events, regulatory changes, or major market sentiment shifts.
+            <strong style={{ color: 'var(--text)' }}>Limitations:</strong> This model
+            does not know about news, regulations, black swan events, or order-book
+            dynamics. It is only a historical pattern extrapolation, not a trading signal.
           </p>
-          <p style={{ marginTop: '1rem', fontStyle: 'italic' }}>
-            ⚠️ This is for educational purposes only. Not financial advice.
-          </p>
+          {/* <p style={{ marginTop: '1rem', fontStyle: 'italic' }}>
+            ⚠️ Educational demo only – not financial advice.
+          </p> */}
         </div>
       </div>
     </div>
